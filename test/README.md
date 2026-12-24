@@ -19,6 +19,7 @@ equal the Dijkstra oracle's** (`src/dijkstra.mjs`).
 | --- | --- |
 | `main.test.mjs` | `BMSSP` class contracts (constructor, `nodeIDs`, adjacency, `shortestPaths`, error handling) + full-map BMSSP-vs-Dijkstra equality on a seeded 10k-node sparse graph |
 | `pathReconstruction.test.mjs` | Public `reconstructPath` API: source-to-target paths vs. a Dijkstra oracle, unreachable nodes, source switching, and target validation |
+| `kShortestPaths.test.mjs` | Public `kShortestPaths` API (#222): known graphs, every input case, an independent oracle that enumerates the loopless paths of 1,500 small seeded multigraphs and 12 larger graphs, order/prefix/edge-order properties, and the number of searches |
 | `bmssp.test.mjs` | Algorithm 3 recursion: parameter derivation, hand-built graphs, degenerate ties, the Lemma 3.1 bounded-call contract, seeded stress |
 | `fuzz.test.mjs` | High-volume property/fuzz suite (#161): 8 graph shapes × extreme weight regimes × multi-source bounded calls vs. per-source oracles, plus seeded scale runs (150k-node sparse, 300×300 grid, opt-in 2M) |
 | `edgeCases.test.mjs` | Deterministic disconnection fixtures (#162): isolated/sink/self-loop-only sources, single-node and multi-chain components, wrong-direction bridges, tiny-vs-giant components, source switching across components — each vs. a hand-computed map and the oracle |
@@ -33,6 +34,7 @@ equal the Dijkstra oracle's** (`src/dijkstra.mjs`).
 ```bash
 npm test                                        # full suite + coverage (~3 s)
 FUZZ_ROUNDS=25 npm test -- test/fuzz.test.mjs   # multiply every fuzz round count
+FUZZ_ROUNDS=20 npm test -- test/kShortestPaths.test.mjs   # same for the path oracle (~1 min)
 FUZZ_XL=1 npm test -- test/fuzz.test.mjs        # add the 2M-node scale round (~30 s)
 ```
 

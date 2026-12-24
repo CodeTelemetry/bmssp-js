@@ -1,8 +1,8 @@
 # 05 — Codebase Map (current state)
 
-<!-- BOOKMARK-COMMIT: d7e3c30c3d8359c02ea3d88203d7b091df0bdb77 -->
-<!-- PENDING-PR-BRANCH: perf/issue-217-small-pivot-forest -->
-<!-- Last validated: 2026-12-22 against main d7e3c30 and the small-threshold FindPivots optimization for #217. -->
+<!-- BOOKMARK-COMMIT: 202e7ed3f2690a37cb0bd1d953eed4743106a3cf -->
+<!-- PENDING-PR-BRANCH: feat/k-shortest-paths -->
+<!-- Last validated: 2026-12-24 against main 202e7ed and kShortestPaths for #222. -->
 
 
 Snapshot of what exists in `bmssp-js` today, so you know what to build on vs. what's missing.
@@ -52,6 +52,8 @@ feature branch name. Step 2 above then fast-paths the post-merge session start.
 
 `calculateShortestPathsFrom(sources, { bound, returnResult: true })` returns the numeric boundary and a `Set<number>` of completed original node IDs.
 
+`kShortestPaths(source, target, k)` returns the k shortest loopless paths as `{ path, distance }` objects (#222).
+
 `index.d.ts` describes the supported `bmssp` entry. `npm run test:types` checks package-name imports and rejects internal engine members.
 
 `examples/browser.html` imports `browser.mjs` as native ESM. The gallery documents an esbuild smoke check for the same example.
@@ -80,6 +82,8 @@ src/
   heap.mjs                # #41: indexed binary min-heap (MinHeap) for BaseCase (comparator-aware since #163)
   baseCase.mjs            # #40: BaseCase(B, S) — Algorithm 2 bounded mini-Dijkstra; on the CSR + typed labels (#205)
   findPivots.mjs          # #44: FindPivots(B, S) — Algorithm 1 frontier shrink, canonical-pred forest (dense indices, #205)
+  kShortestPaths.mjs      # #222: Yen's algorithm with Lawler's rule on a private BMSSP instance; internal, behind
+                          #      BMSSP.kShortestPaths()
 test/
   main.test.mjs           # Jest tests: constructor validation, nodeIDs, adjacency, shortestPaths, BMSSP-vs-Dijkstra (seeded 10k sparse)
   bmssp.test.mjs          # #43: 15 recursion tests — params, hand graphs, ties, Lemma 3.1 contract, seeded stress
@@ -92,6 +96,7 @@ test/
   pathReconstruction.test.mjs # #169: 3 public-API tests — Dijkstra path oracle, unreachable/pre-run/source switching, target validation
   distances-by-source.test.mjs # #223: seeded oracle comparisons and snapshot isolation
   multiSource.test.mjs     # #171: 19 tests — calculateShortestPathsFrom: single-source equivalence, nearest-of-many + custom-d0 multi-source oracle, bounded pruning, all input shapes, reconstructPath/state-reset integration, validation
+  kShortestPaths.test.mjs  # #222: 28 tests — known graphs, input cases, search count, enumeration oracle, order/prefix/edge-order properties
   publicApi.test.mjs       # #173: CONTRACT tests — pins the 4 exports + BMSSP/Graph supported members + constantDegreeTransform/dijkstra shapes; export/rename drift fails CI. #212: +1 test pinning graph/adjacency as REMOVED (10 total)
   helpers.mjs              # #212: shared test helper edgesOf(instance) — rebuilds a [from,to,weight][] edge array from the public getEdges() view (the removed this.graph), to feed the dijkstra oracle
   blockList.test.mjs      # #42: 25 BlockList tests incl. seeded random stress, #182 many-chunk/M=1 regression tests + #167 machinery tests
@@ -187,6 +192,8 @@ class BMSSP {
                                    //      seed shortestPaths, run bmssp(topLevel, bound, S),
                                    //      prune the mirror to U under a finite bound
   reconstructPath(target)          // #169: source→target path from the public preds mirror
+  kShortestPaths(source, target, k)// #222 PUBLIC: k shortest loopless paths; validates, then runs
+                                   //      src/kShortestPaths.mjs on a private copy of the graph
 }
 ```
 
@@ -644,6 +651,57 @@ after `new BMSSP(g)` can't reach the constructed graph. `normalizeGraphInput` is
 reducer described in the BMSSP-class section above — the constructor's sole entry point for
 every accepted shape. See §"Flexible inputs (#172)" for the per-shape contract.
 
+## `src/kShortestPaths.mjs` — Yen's algorithm on the engine (#222)
+
+```js
+kShortestPaths(engine, source, target, k)  // → [{ path, distance }, …] in canonical path order.
+                                 //   Internal: called by BMSSP.kShortestPaths(), which validates.
+                                 //   Overwrites the engine it is given, so it gets a private one.
+comparePaths(a, b)               // module-private: distance, edge count, IDs from the target back
+```
+
+`BMSSP.kShortestPaths()` builds the private engine from an adjacency Map of `getEdges()`, which
+keeps isolated nodes. The caller's instance is never written.
+
+1. The first search is a plain run from `source`. Its path is the first candidate.
+2. The smallest candidate in a `MinHeap` ordered by `comparePaths` is the next result.
+3. That path is expanded at its spur nodes, starting at the one where it left its parent
+   (Lawler's rule). The edges already taken from that root, and every edge out of the root's
+   other nodes, get weight `Infinity` in the private CSR. An infinite weight always loses in
+   `relaxEdge`, so the engine needs no change and no graph is rebuilt.
+4. Each search is `calculateShortestPathsFrom([[spur, rootLength]], { bound })` followed by
+   `reconstructPath(target)`. Starting at the root's length gives the same float64 sum a plain
+   run gives. `bound` is one step above the k-th smallest length found so far, so ties stay in.
+
+No two searches cover the same path. There are no duplicate candidates and no duplicate check.
+
+| Input case | Result |
+|---|---|
+| Unknown or non-numeric source / target | throws `Start node not found in the graph` / `Target node not found in the graph` |
+| `k` is not a positive integer (0, negative, fractional, `NaN`, `Infinity`, a string, missing) | throws `k must be a positive integer` |
+| `source === target` | the one path `[source]` at distance 0 |
+| Unreachable target | `[]`, like `reconstructPath` |
+| Fewer than `k` loopless paths | all of them |
+| Parallel edges, self-loops | one path at the cheapest weight; self-loops never appear |
+| Equal distances | fewer edges first, then the smaller ID at the last position where the paths differ |
+| A length that overflows to `Infinity` | not a path, as in a plain run |
+
+**Cost.** One O(n + m) copy, then at most `1 + (k − 1)(n − 1)` searches. A search is one BMSSP
+run plus its O(n) reset. Each expanded path also restores the m weights. Lawler's rule and the
+bound lower the usual cost, not this worst case. Waiting candidates store whole paths.
+
+**#222 measurements (Node v24.22.1, 2026-12-24).** Seeded generators, source 0, target at the
+median distance, medians of 3–9 runs on a shared machine. "Rebuild" is textbook Yen with a new
+filtered graph per spur node, one run; it returned the same paths.
+
+| Graph | k | Edges on the shortest path | Plain run | `kShortestPaths` | Searches | Rebuild |
+|---|---|---|---|---|---|---|
+| sparse, n = 1k, m = 3k | 10 | 10 | 1.7 ms | 34 ms | 65 | 140 ms |
+| sparse, n = 10k, m = 30k | 10 | 11 | 13 ms | 352 ms | 84 | 2,161 ms |
+| sparse, n = 50k, m = 150k | 5 | 12 | 98 ms | 1,529 ms | 54 | not run |
+| grid 30×30 | 10 | 35 | 1.1 ms | 45 ms | 136 | 570 ms |
+| grid 100×100 | 3 | 113 | 16 ms | 717 ms | 154 | 5,052 ms |
+
 ## Tests — the contract
 
 - `test/main.test.mjs` (16): constructor input-validation failures (#165), nodeIDs,
@@ -725,6 +783,15 @@ every accepted shape. See §"Flexible inputs (#172)" for the per-shape contract.
   declared vertex valid as a source); and **validation** (unknown source, negative/NaN/∞
   initial distance, malformed pair, empty set, unrecognized shape, negative/NaN/non-number
   bound, non-numeric object key).
+- `test/kShortestPaths.test.mjs` (28, #222): Yen's example with all seven paths by hand, ties,
+  zero-weight cycles, parallel edges, direction, float sums, overflow, and every input case
+  above, including an untouched caller instance. The **oracle** enumerates every loopless path by
+  depth-first search and shares no code with the engine: 1,500 small multigraphs (weights 0–2,
+  all zero, large integers, eighths, random floats; self-loops, parallel edges, isolated nodes,
+  negative and fractional IDs), each at several `k`, plus the ten shortest paths on 12 graphs of
+  100–300 nodes. On tie-heavy graphs of 324 and 900 nodes, where enumeration is infeasible, the
+  tests check validity, strict order, the prefix property and edge-order independence. One test
+  pins the number of searches and their bounds. `FUZZ_ROUNDS` applies here too.
 - `test/graph.test.mjs` (23, #172 + #215): the flexible-input surface plus dense-ID construction. `Graph` builder
   (chaining, idempotent `addVertex`, endpoint auto-declare, `toNormalized` copy isolation,
   eager id/weight validation); `new BMSSP` from an adjacency **object** and **Map** and a
@@ -737,7 +804,7 @@ every accepted shape. See §"Flexible inputs (#172)" for the per-shape contract.
   surface. Asserts `index.mjs` exports exactly `{ BMSSP, Graph, constantDegreeTransform,
   dijkstra }` and their kinds; the `BMSSP` prototype has every documented public method
   (`calculateShortestPaths`, `calculateShortestPathsFrom`, `bmssp`, `reconstructPath`,
-  `getEdges`) and an instance carries the public fields (`shortestPaths`/`nodeIDs`/`hops`/
+  `kShortestPaths`, `getEdges`) and an instance carries the public fields (`shortestPaths`/`nodeIDs`/`hops`/
   `preds`) — and, since #212, that the removed `adjacency`/`graph` fields are **absent** —
   with an end-to-end behavior smoke check; the `Graph` builder's
   public methods + chaining/`toNormalized` shape; `constantDegreeTransform`'s locked return
@@ -771,7 +838,8 @@ every accepted shape. See §"Flexible inputs (#172)" for the per-shape contract.
   (identical maps incl. Infinity → 0; wrong/missing entries counted); `runScenarioBenchmark`
   and `runComparisonCountBenchmark` on tiny injected scenarios return the expected columns
   with **zero mismatches**.
-- Current suite: **246 tests — 245 passing + 1 XL skipped by default** (#216 adds three reset tests; #215 adds five dense-index mapping/fallback and oracle regressions; #212 added a
+- Current suite: **280 tests — 279 passing + 1 XL skipped by default** (#222 adds the 28-test
+  `kShortestPaths.test.mjs`; #223 adds two tests; #216 adds three reset tests; #215 adds five dense-index mapping/fallback and oracle regressions; #212 added a
   contract test pinning `graph`/`adjacency` as removed, taking `publicApi.test.mjs` to 10;
   #171 the 19-test `multiSource.test.mjs`; #172/#215 the 23-test `graph.test.mjs`; `bmssp.mjs`,
   `index.mjs`, `graph.mjs` and `test/helpers.mjs` at 100%),
@@ -840,11 +908,11 @@ BMSSP-vs-Dijkstra head-to-head itself:
 | Direct-CSR construction: build index/CSR from the input, remove public `graph`/`adjacency` | `src/bmssp.mjs` (constructor/buildIndex/getEdges) + `test/helpers.mjs` + `benchmarks/bench-util.mjs` + test/docs migration | #212 | ✅ merged (PR #213, **major → 3.0.0**, released 2026-07-22; milestone closed) |
 | Skip ID sorting for dense `0..n-1` inputs, retaining sorted fallback | `src/bmssp.mjs` (`hasDenseNodeIDs`, `buildDenseIdIndex`, `buildSortedIdIndex`) + `test/graph.test.mjs` | #215 | ✅ merged in #275 |
 | Skip redundant Infinity writes for repeated queries | `src/bmssp.mjs` + `test/repeatedReset.test.mjs` | #216 | ✅ merged in #276; no version bump |
-| Small-threshold FindPivots forest selection | `src/findPivots.mjs` + tests + HEAD-TO-HEAD addendum | #217 | implemented pending merge; milestone-closing 3.1.0 |
+| Small-threshold FindPivots forest selection | `src/findPivots.mjs` + tests + HEAD-TO-HEAD addendum | #217 | ✅ merged in #288 (**minor → 3.1.0**, tagged 2026-12-23 — milestone-closing) |
+| K shortest loopless paths (Yen's algorithm) | `src/kShortestPaths.mjs` (new) + `BMSSP.kShortestPaths()` + `index.d.ts` + `test/kShortestPaths.test.mjs` | #222 | implemented pending merge; version bump left to the owner (see `06`) |
 
 Milestones `1.0.0`–`3.0.0` are **closed and released**; `3.0.0` shipped 2026-07-22 after
 PR #213 merged the milestone-closing #212 direct-CSR construction and removed the public
-`this.graph` / `this.adjacency` fields. The latest tag remains `3.0.0`; this milestone-closing
-#217 branch carries the `3.1.0` version bump pending merge and maintainer release. #215 and
-#216 have merged. The live milestone and issue reconciliation, including 3.2.0, 3.3.0 and 4.0.0, is in
+`this.graph` / `this.adjacency` fields. #215, #216 and #217 have merged; the latest tag is
+`3.1.0`, on the #217 merge (#288). This #222 branch bumps no version. The live milestone and issue reconciliation, including 3.2.0, 3.3.0 and 4.0.0, is in
 [06-milestones-roadmap.md](06-milestones-roadmap.md).

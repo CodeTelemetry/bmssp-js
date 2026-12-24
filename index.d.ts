@@ -13,6 +13,7 @@ type Sources =
   | Readonly<Record<string, number>>;
 
 type MultiSourceResult = { bound: number; vertices: Set<number> };
+type RankedPath = { path: number[]; distance: number };
 
 type BoundKey = [distance: number, hops: number, node: number];
 type Bound = number | Readonly<BoundKey>;
@@ -46,6 +47,7 @@ export class BMSSP {
     vertices: Set<number>;
   };
   reconstructPath(target: number): number[];
+  kShortestPaths(source: number, target: number, k: number): RankedPath[];
   getEdges(nodeId: number): Neighbor[];
 }
 

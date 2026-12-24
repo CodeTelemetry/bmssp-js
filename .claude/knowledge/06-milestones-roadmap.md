@@ -1,10 +1,11 @@
 # 06 — Milestones Roadmap
 
-<!-- SYNCED-FROM-GITHUB: 2026-12-22 (Phase C of #217, based on main
-     d7e3c30c3d8359c02ea3d88203d7b091df0bdb77). #215 and #216 are merged; #217 is the only
-     open issue in the 3.1.0 milestone and is implemented pending merge by this branch. -->
-<!-- Current branch package version: 3.1.0; latest release/tag remains 3.0.0
-     (published 2026-07-22). No tag or release has been created. -->
+<!-- SYNCED-FROM-GITHUB: 2026-12-22. Updated 2026-12-24 (Phase C of #222, based on main
+     202e7ed3f2690a37cb0bd1d953eed4743106a3cf). #217 is merged in #288, #221 in #281 and
+     #223 in #283. #222 is implemented pending merge by this branch and is the last open
+     issue of milestone 3.3.0. -->
+<!-- Current branch package version: 3.1.0; latest tag 3.1.0 (2026-12-23, on the #217 merge).
+     This branch bumps no version; see the first proposal for #222. -->
 <!-- Release-discussion convention (user-directed 2026-07-21): every GitHub Release also
      creates a linked discussion — pass --discussion-category "Announcements" to
      gh release create (the UI's "Create a discussion for this release" checkbox) -->
@@ -43,11 +44,31 @@ it runs the same Phase C reconciliation directly on `main`.
 
 ## 📋 Roadmap proposals (pending owner approval)
 
+**For #222 (last open issue of 3.3.0) — proposals for owner review:**
+
+1. **Choose the version.** #223 merged first, so this PR closes milestone 3.3.0 and would
+   carry a minor bump. The package is at 3.1.0 and milestone 3.2.0 is still open (#218), so
+   `npm version minor` would give 3.2.0. This branch leaves the version unchanged.
+2. **New bug issue: a reachable node can stay at `Infinity` when path sums round.** This is on
+   `main` at 202e7ed and independent of #222. With the edges `[0,5,0.6]`, `[0,1,0.5]`,
+   `[1,7,0.2]`, `[4,3,0.6]`, `[0,4,0.2]`, `[8,2,0.5]`, `[2,6,0.6]`, `[3,8,0.8]`, `[7,3,0.1]`,
+   `calculateShortestPaths(0)` leaves node 6 at `Infinity`; `dijkstra` gives 2.7. Node 3 improves
+   from 0.8 to 0.7999999999999999 with one more edge. Both sums to node 8 round to 1.6, so the
+   extra edge makes the new label lose the tie and node 8 is not revisited. It is rare: of
+   335,734 seeded random graphs with 20–59 nodes and weights 0.1–0.9, 55 left a reachable
+   node at `Infinity` and 27 gave a wrong finite distance. Integer weights showed neither.
+   `kShortestPaths` inherits it: a path can be missing on such weights.
+3. **Confirm the #222 contract before the 3.3.0 release.** The input cases are listed in `05`.
+   The strict choices can be relaxed later without a breaking change: `k = 0` and
+   `k = Infinity` throw, and `k` has no default.
+4. **Add a `kShortestPaths` example to `examples/` after the release that contains it.** The
+   gallery imports the published package, so it cannot use the method earlier.
+
+No issue, milestone, tag or release changes were made.
+
 **For #217 (milestone-closing 3.1.0) — proposal for later owner review:**
 
-After #217 merges, close milestone 3.1.0 and follow the existing release procedure.
-No additional issue changes are proposed: the remaining roadmap scopes are unchanged.
-No issue, milestone, tag or release changes were made.
+#217 is merged in #288 and `3.1.0` is tagged. Close milestone 3.1.0 if it is still open.
 
 **Previous #216 proposals for owner review:**
 
@@ -58,9 +79,8 @@ No issue, milestone, tag or release changes were made.
    explicitly optional or dependent on #218 (.d.ts); the current `static.yml` deploys `docs/`
    but does not generate API docs. Keep 3.2.0 and the current issue assignments unchanged.
 3. **Tighten 3.3.0 issue contracts before implementation.** On #221 specify the returned
-   boundary and `vertices` type; on #222 define `k` edge cases and unreachable-target behavior;
-   on #223 decide whether one-to-many, all-pairs, or both are required and define result ordering
-   and memory expectations. These are proposals, not settled API decisions.
+   boundary and `vertices` type; #222 is settled by its implementation, see above;
+   #223 is settled in #283. These are proposals, not settled API decisions.
 4. **Clarify #224's breaking-boundary prerequisites.** Record that #215 should be settled before
    engine encapsulation for sequencing (not as a technical blocker), define which supported
    fields remain public, and make the raw `bmssp(l, B, S)` keep-versus-advanced-API decision an
@@ -146,9 +166,9 @@ executed 2026-07-17.)_
 
 ## Project history and current reconciliation
 
-- **Latest reconciliation (2026-12-22):** #216 merged in #276; only #217 remains open
-  in milestone 3.1.0. This branch implements #217 and carries the milestone-closing
-  `3.1.0` bump pending merge; latest release/tag remains `3.0.0`.
+- **Latest reconciliation (2026-12-24, from git history and tags):** #217 merged in #288 and
+  carries tag `3.1.0`. #221 merged in #281 and #223 in #283. This branch implements #222,
+  the last open issue of milestone 3.3.0, and leaves the version bump to the owner.
 - **Milestone `1.0.0`:** **closed on GitHub** — all 11 issues done. The algorithm is
   functional end-to-end.
 - **#161 property/fuzz suite:** merged (PR #184) and released as `1.0.1`.
@@ -463,7 +483,7 @@ _Decision (user-confirmed 2026-07-22):_ the breaking approach removed `graph`/`a
 outright rather than retaining lazy getters; this is why the milestone-closing release was a
 major version.
 
-## Milestone `3.1.0` (milestone #6) — performance — OPEN
+## Milestone `3.1.0` (milestone #6) — performance — ✅ all issues merged, tagged 2026-12-23
 
 Post-3.0.0 non-breaking engine/construction speedups, profiled and measured. Build order:
 #215 merged in #275 and #216 merged in #276. #217 was profiled against the resulting main.
@@ -472,10 +492,9 @@ Post-3.0.0 non-breaking engine/construction speedups, profiled and measured. Bui
 |---|---|---|---|
 | 215 | Skip the id sort in `buildIndex` for already-dense (`0..n-1`) inputs | enhancement · help wanted | ✅ merged in #275. O(n) identity-index fast path; numeric-sort fallback retained; dense and gapped A/B measured; no bump (mid-milestone, non-bugfix) |
 | 216 | Fast per-run reset for repeated SSSP queries | enhancement · help wanted | ✅ merged in #276; skip redundant Infinity writes after sparse runs, preserving fresh-run semantics |
-| 217 | Profile-guided constant-factor pass (BlockList + relaxation), post-#212 | enhancement · help wanted | implemented pending merge; skip forest construction at thresholds 1 and 2, preserve general traversal; measured against main including #216 (HEAD-TO-HEAD addendum) |
+| 217 | Profile-guided constant-factor pass (BlockList + relaxation), post-#212 | enhancement · help wanted | ✅ merged in #288; skip forest construction at thresholds 1 and 2, preserve general traversal; measured against main including #216 (HEAD-TO-HEAD addendum) |
 
-Only #217 remains open in this milestone; closing it would complete 3.1.0. Milestone
-closure and release remain maintainer actions after merge.
+All three issues are merged. Closing the milestone on GitHub is a maintainer action.
 
 ## Milestone `3.2.0` (milestone #7) — developer experience & interop — OPEN
 
@@ -498,9 +517,9 @@ make each proposed result/API contract explicit.
 
 | # | Issue | Labels | Notes |
 |---|---|---|---|
-| 221 | Richer multi-source return — optional `{ bound, vertices }` | enhancement · help wanted | Ready for review. `returnResult: true` returns the scalar BMSSP boundary and a set of completed original node IDs. |
-| 222 | k-shortest paths (Yen's algorithm) on the SSSP core | enhancement · help wanted | OPEN; clarify `k` validation/edge cases, unreachable targets, duplicate edges, and deterministic output |
-| 223 | One-to-many / all-pairs convenience wrapper | enhancement · help wanted | DONE pending merge; both modes reuse the single-source reset, preserving source order with O(kV) snapshot storage |
+| 221 | Richer multi-source return — optional `{ bound, vertices }` | enhancement · help wanted | ✅ merged in #281. `returnResult: true` returns the scalar BMSSP boundary and a set of completed original node IDs. |
+| 222 | k-shortest paths (Yen's algorithm) on the SSSP core | enhancement · help wanted | implemented pending merge; version bump left to the owner. `BMSSP.kShortestPaths(source, target, k)` returns `{ path, distance }[]`; input cases, order and cost are in `05` |
+| 223 | One-to-many / all-pairs convenience wrapper | enhancement · help wanted | ✅ merged in #283; both modes reuse the single-source reset, preserving source order with O(kV) snapshot storage |
 
 ## Milestone `4.0.0` (milestone #9) — API evolution / engine encapsulation — OPEN
 
