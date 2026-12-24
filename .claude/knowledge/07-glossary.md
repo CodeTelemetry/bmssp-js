@@ -1,6 +1,8 @@
 # 07 — Glossary
 
-<!-- Updated on: 2026-12-22 (#217: small-threshold FindPivots forest selection).
+<!-- Updated on: 2026-12-24 (#222: kShortestPaths, root / spur node, Lawler's rule, canonical
+     path order, removal by infinite weight).
+     Previous update 2026-12-22 (#217: small-threshold FindPivots forest selection).
      Previous update 2026-12-13 (#216: repeated-query reset).
      Previous update 2026-12-08 (#215: buildIndex(edges) skips numeric sorting for exact dense
      zero-based IDs via an O(n) membership check and identity ids/indexOf maps; all other ID
@@ -350,6 +352,20 @@ Quick lookup for the symbols and terms used across the paper, the notes, and the
   `preds` chain (the public mirror Map, #205) from `target` to the latest calculation's
   source, then reverses it into a source-to-target node sequence. Returns `[]` before a
   calculation or for an unreachable target; throws when `target` is not a known graph node.
+- **`kShortestPaths(source, target, k)`** (#222) — public `BMSSP` method: the k shortest
+  loopless paths between two nodes as `{ path, distance }` objects in canonical path order.
+  Yen's algorithm in `src/kShortestPaths.mjs`, run on a private copy of the graph.
+- **Root / spur node** (#222) — Yen's terms. A new path follows a known path up to its **spur
+  node** and leaves it there. The shared part, up to the spur node, is the **root**.
+- **Lawler's rule** (#222) — expand a path only from the spur node where it left its parent
+  onwards. Earlier roots already belong to the parent's searches. It avoids repeated searches
+  and duplicate candidates.
+- **Canonical path order** (#222) — order of paths between the same two nodes: distance, then
+  number of edges, then node IDs compared from the target back. It extends the composite
+  `[length, hops, id]` key (#163) to whole paths; its minimum is the engine's canonical path.
+- **Removal by infinite weight** (#222) — `kShortestPaths` removes an edge by writing `Infinity`
+  into the private engine's `csr.weights`. Such an edge always loses in `relaxEdge`. The public
+  constructor still rejects infinite weights.
 - **`boundKey`** (#163) — the composite boundary in `baseCase`/`bmssp` results: every
   returned vertex's order key is strictly below it. The scalar `bound` is its projection
   (a returned vertex may tie `bound`'s length, never exceed it).

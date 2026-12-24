@@ -2,6 +2,7 @@ import { baseCase } from "./baseCase.mjs";
 import { findPivots } from "./findPivots.mjs";
 import { BlockList } from "./blockList.mjs";
 import { normalizeGraphInput } from "./graph.mjs";
+import { kShortestPaths } from "./kShortestPaths.mjs";
 import {
   compareKeys,
   compareKeyParts,
@@ -26,6 +27,8 @@ import {
  * - {@link BMSSP#bmssp} — the low-level bounded multi-source primitive (advanced;
  *   composite keys, returns `{ bound, boundKey, vertices }`).
  * - {@link BMSSP#reconstructPath} — canonical path for the latest run.
+ * - {@link BMSSP#kShortestPaths} — the k shortest loopless paths between two
+ *   nodes (Yen's algorithm).
  * - {@link BMSSP#getEdges} — outgoing-edge lookup, materialized from the CSR.
  * - Public fields: `shortestPaths`, `nodeIDs`, `hops`, `preds` (all
  *   documented in the constructor).
@@ -670,6 +673,45 @@ class BMSSP {
       path.push(current);
     }
     return path.reverse();
+  }
+
+  /**
+   * The k shortest loopless paths from source to target (#222): Yen's
+   * algorithm on this engine, see src/kShortestPaths.mjs. It runs on a private
+   * copy of the graph, so the results of the latest run on this instance stay
+   * as they are.
+   *
+   * A path is a sequence of distinct nodes. Parallel edges therefore give one
+   * path, at the cheapest weight, and a self-loop is never part of one. Paths
+   * come in nondecreasing distance order; equal distances follow the canonical
+   * tie-break: fewer edges first, then the smaller node ID at the last
+   * position, before target, where the paths differ. The first path is the one
+   * calculateShortestPaths(source) and reconstructPath(target) give.
+   *
+   * @public
+   * @param {number} source - A node in the graph
+   * @param {number} target - A node in the graph
+   * @param {number} k - Maximum number of paths, a positive integer
+   * @returns {Array<{ path: number[], distance: number }>} All loopless paths
+   *   if there are fewer than k: `[]` when target is unreachable, and only the
+   *   path `[source]` at distance 0 when source is target
+   * @throws {Error} If source or target is not in the graph, or k is not a
+   *   positive integer
+   */
+  kShortestPaths(source, target, k) {
+    if (!this.nodeIDs.has(source)) {
+      throw new Error("Start node not found in the graph");
+    }
+    if (!this.nodeIDs.has(target)) {
+      throw new Error("Target node not found in the graph");
+    }
+    if (!Number.isInteger(k) || k < 1) {
+      throw new Error("k must be a positive integer");
+    }
+    // An adjacency Map rather than an edge array, to keep isolated nodes
+    const adjacency = new Map();
+    for (const id of this.nodeIDs) adjacency.set(id, this.getEdges(id));
+    return kShortestPaths(new BMSSP(adjacency), source, target, k);
   }
 }
 

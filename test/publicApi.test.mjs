@@ -37,6 +37,7 @@ describe("#173 BMSSP supported public methods and fields", () => {
     "calculateShortestPathsFrom",
     "bmssp",
     "reconstructPath",
+    "kShortestPaths",
     "getEdges",
   ];
   const PUBLIC_FIELDS = ["shortestPaths", "nodeIDs", "hops", "preds"];
@@ -76,6 +77,9 @@ describe("#173 BMSSP supported public methods and fields", () => {
     g.calculateShortestPaths(0);
     expect(g.shortestPaths.get(2)).toBe(8);
     expect(g.reconstructPath(2)).toEqual([0, 1, 2]);
+    expect(g.kShortestPaths(0, 2, 2)).toEqual([
+      { path: [0, 1, 2], distance: 8 },
+    ]);
     expect(g.getEdges(0)).toEqual([[1, 5]]);
 
     g.calculateShortestPathsFrom([2], { bound: Infinity });

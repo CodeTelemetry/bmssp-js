@@ -21,6 +21,7 @@ engine.calculateShortestPathsFrom([[0, 1]]);
 
 const distance: number | undefined = engine.shortestPaths.get(1);
 const path: number[] = engine.reconstructPath(1);
+const ranked: { path: number[]; distance: number }[] = engine.kShortestPaths(0, 2, 3);
 const neighbors: [number, number][] = engine.getEdges(0);
 const hops: number | undefined = engine.hops.get(1);
 const predecessor: number | undefined = engine.preds.get(1);
@@ -40,6 +41,8 @@ const hasVertex: boolean = graph.hasVertex(2);
 engine.bmsspIndex(0, [5, 2, 1], new Set([0]));
 // @ts-expect-error Node IDs are numbers.
 engine.calculateShortestPaths("0");
+// @ts-expect-error The number of paths is numeric.
+engine.kShortestPaths(0, 2, "3");
 // @ts-expect-error Distances are numeric.
 engine.shortestPaths.set(1, "2");
 // @ts-expect-error A graph edge must supply a weight.

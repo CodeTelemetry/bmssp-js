@@ -45,7 +45,8 @@ completed building blocks have been shipped, tested, and released individually:
 | Direct-CSR construction: build the index/CSR straight from the input, ~½ the construction time ([#212](https://github.com/Sirivasv/bmssp-js/issues/212)) | `BMSSP` constructor | ✅ done — **3.0.0** |
 | Dense-ID construction fast path: skip sorting exact `0..n-1` IDs, keep sorted fallback for other IDs ([#215](https://github.com/Sirivasv/bmssp-js/issues/215)) | `buildIndex()` + `test/graph.test.mjs` | ✅ implemented; no version bump (mid-3.1.0 optimization) |
 | Repeated queries: avoid rewriting unchanged unreachable distances ([#216](https://github.com/Sirivasv/bmssp-js/issues/216)) | `initializeShortestPaths()` + `test/repeatedReset.test.mjs` | ✅ implemented; reset remains O(n) |
-| Small-threshold FindPivots: select pivots without constructing a forest at `k = 1` or `2` ([#217](https://github.com/Sirivasv/bmssp-js/issues/217)) | `src/findPivots.mjs` | implemented pending merge; benchmark addendum |
+| Small-threshold FindPivots: select pivots without constructing a forest at `k = 1` or `2` ([#217](https://github.com/Sirivasv/bmssp-js/issues/217)) | `src/findPivots.mjs` | ✅ done — **3.1.0**; benchmark addendum |
+| K shortest loopless paths: Yen's algorithm on the engine ([#222](https://github.com/Sirivasv/bmssp-js/issues/222)) | `BMSSP.kShortestPaths()` | ✅ implemented; version bump left to the owner |
 
 > **Honest note:** the paper's win is asymptotic, and this repo optimizes for correctness
 > and readability first — but the constant factors have come down a lot. Measured
@@ -230,6 +231,50 @@ Pass `returnResult: true` to receive `{ bound, vertices }`. The return value hol
 numeric boundary from BMSSP and a `Set` of completed original node IDs. The result maps
 are populated as usual.
 
+### K shortest paths
+
+`kShortestPaths(source, target, k)` returns the `k` shortest **loopless** paths between two
+nodes, shortest first:
+
+```javascript
+import { BMSSP } from "bmssp";
+
+const graph = new BMSSP([
+  [0, 1, 3],
+  [0, 2, 2],
+  [1, 3, 4],
+  [2, 1, 1],
+  [2, 3, 2],
+  [2, 4, 3],
+  [3, 4, 2],
+  [3, 5, 1],
+  [4, 5, 2],
+]);
+
+for (const { path, distance } of graph.kShortestPaths(0, 5, 3)) {
+  console.log(distance, path);
+}
+// 5 [ 0, 2, 3, 5 ]
+// 7 [ 0, 2, 4, 5 ]
+// 8 [ 0, 1, 3, 5 ]
+```
+
+- **Paths:** a path is a sequence of distinct nodes along directed edges. Parallel edges count
+  as one path, at the cheapest weight. For an undirected graph, add each edge in both
+  directions.
+- **Fewer than `k`:** you get every loopless path there is, so `[]` when the target is
+  unreachable. When source and target are the same node, the only path is that node, at
+  distance 0.
+- **Ties:** equal distances follow the library's canonical tie-break: fewer edges first, then
+  the smaller node ID at the last position, before the target, where the paths differ.
+- **Fractional weights:** each distance is the floating-point sum along its path. Two routes
+  that are equal on paper can differ in the last digit (`0.1 + 0.2` is not `0.3`), and then
+  rank by that digit. Use integer weights if ties matter.
+- **Errors:** it throws when either node is not in the graph or `k` is not a positive integer.
+- **Cost:** at most one BMSSP run per node on each returned path, so `1 + (k − 1)(n − 1)` runs
+  in the worst case for `n` nodes. Runs stop early once `k` paths are known. It works on a
+  private copy of the graph, so the results of your latest run stay in place.
+
 ### Optional: constant-degree transform
 
 The paper's bound assumes every vertex has in-degree and out-degree ≤ 2. That preprocessing
@@ -315,13 +360,13 @@ graphs in a few seconds), and set `FUZZ_XL=1` for an additional 2-million-node r
 | `1.2.0` | Performance & ergonomics — exact Lemma 3.3 asymptotics, BMSSP-vs-Dijkstra benchmarks, cliff investigation, relaxation micro-optimizations | ✅ done |
 | `2.0.0` | API generalization — dense-index engine, typed/flexible inputs, public multi-source/bounded entry point, and public-API stabilization (migration note + locked surface) | ✅ done |
 | `3.0.0` | Performance — direct-CSR construction (#212) | ✅ released 2026-07-22 |
-| `3.1.0` | Performance — dense-ID fast path (#215), repeated-run reset (#216), profiling pass (#217) | Open; #215/#216 merged, #217 implemented pending merge |
+| `3.1.0` | Performance — dense-ID fast path (#215), repeated-run reset (#216), profiling pass (#217) | ✅ tagged 2026-12-23 |
 | `3.2.0` | Developer experience & interop — TypeScript declarations (#218), browser/bundler usability (#219), API reference (#220) | Open |
-| `3.3.0` | Algorithm features — richer multi-source result (#221), k-shortest paths (#222), one-to-many/all-pairs wrapper (#223) | Open |
+| `3.3.0` | Algorithm features — richer multi-source result (#221), k-shortest paths (#222), one-to-many/all-pairs wrapper (#223) | Open; #221 and #223 merged, #222 implemented pending merge |
 | `4.0.0` | API evolution / engine encapsulation (#224) | Open |
 
-This branch carries the milestone-closing `3.1.0` package version; the latest release remains
-`3.0.0` until the maintainer merges and releases. The #217
+The package version is `3.1.0`. Features merged since then, such as #222, reach npm with the
+next milestone release. The #217
 [benchmark addendum](benchmarks/HEAD-TO-HEAD.md) records the measured performance and
 comparison-count results. The detailed build order and
 pending roadmap proposals are tracked in [`.claude/knowledge/06-milestones-roadmap.md`](.claude/knowledge/06-milestones-roadmap.md).

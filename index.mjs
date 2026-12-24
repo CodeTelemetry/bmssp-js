@@ -16,7 +16,9 @@
  * `calculateShortestPaths(source)` computes canonical distances into the
  * `shortestPaths` Map (`Infinity` for unreachable nodes), and
  * `reconstructPath(target)` returns the canonical shortest path as an
- * array of node IDs. Full JSDoc lives on the class in `src/bmssp.mjs`.
+ * array of node IDs. `kShortestPaths(source, target, k)` returns the k
+ * shortest loopless paths between two nodes. Full JSDoc lives on the class in
+ * `src/bmssp.mjs`.
  */
 export { BMSSP } from "./src/bmssp.mjs";
 

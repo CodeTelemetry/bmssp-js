@@ -292,6 +292,49 @@ console.log([...result.vertices]); // [0]</code></pre>
             completed yet; throws for a node that is not in the graph.
         </p>
 
+        <h3><code>graph.kShortestPaths(source, target, k)</code></h3>
+        <p>
+            Returns the <code>k</code> shortest loopless paths from <code>source</code> to
+            <code>target</code> as an array of <code>{ path, distance }</code>, in
+            nondecreasing distance order (Yen’s algorithm). Equal distances follow the
+            canonical tie-break: fewer edges first, then the smaller node ID at the last
+            position, before the target, where the paths differ. The first path is the one
+            <code>calculateShortestPaths</code> and <code>reconstructPath</code> give.
+        </p>
+        <p>
+            When there are fewer than <code>k</code> loopless paths, all of them are
+            returned: <code>[]</code> for an unreachable target, and only
+            <code>[source]</code> at distance 0 when both nodes are the same. Parallel edges
+            count as one path, at the cheapest weight. Each distance is the floating-point
+            sum along its path. Throws when a node is not in the graph or <code>k</code> is
+            not a positive integer.
+        </p>
+        <p>
+            Needs at most 1 + (<em>k</em> − 1)(<em>n</em> − 1) BMSSP runs for <em>n</em>
+            nodes. It works on a private copy of the graph, so the results of the latest run
+            on <code>graph</code> stay in place.
+        </p>
+<pre><code>import { BMSSP } from "bmssp";
+
+const graph = new BMSSP([
+  [0, 1, 3],
+  [0, 2, 2],
+  [1, 3, 4],
+  [2, 1, 1],
+  [2, 3, 2],
+  [2, 4, 3],
+  [3, 4, 2],
+  [3, 5, 1],
+  [4, 5, 2],
+]);
+
+for (const { path, distance } of graph.kShortestPaths(0, 5, 3)) {
+  console.log(distance, path);
+}
+// 5 [ 0, 2, 3, 5 ]
+// 7 [ 0, 2, 4, 5 ]
+// 8 [ 0, 1, 3, 5 ]</code></pre>
+
         <h3><code>dijkstra(graph, nodeIDs, source)</code></h3>
         <p>
             The reference Dijkstra implementation used as the test suite's ground-truth
